@@ -7,32 +7,44 @@ import requests
 import pandas as pd
 from snowflake.core import Root
 from dotenv import load_dotenv
+from dotenv import dotenv_values
 import matplotlib
 import time
 import matplotlib.pyplot as plt 
 from cortex_chat import CortexChat
 
 matplotlib.use('Agg')
-load_dotenv()
+env_vars = dotenv_values(".env")
 
 # Environment Variables
-USER = os.getenv("USER")
-ACCOUNT = os.getenv("ACCOUNT")
-ANALYST_ENDPOINT = os.getenv("ANALYST_ENDPOINT")
-RSA_PRIVATE_KEY_PATH = os.getenv("RSA_PRIVATE_KEY_PATH")
-SUPPORT_TICKETS_SEMANTIC_MODEL = os.getenv("SUPPORT_TICKETS_SEMANTIC_MODEL")
-SUPPLY_CHAIN_SEMANTIC_MODEL = os.getenv("SUPPLY_CHAIN_SEMANTIC_MODEL")
-SLACK_APP_TOKEN = os.getenv("SLACK_APP_TOKEN")
-SLACK_BOT_TOKEN = os.getenv("SLACK_BOT_TOKEN")
-ENABLE_CHARTS = False
-DEBUG = False
+USER = env_vars.get("USER")
+ACCOUNT = env_vars.get("ACCOUNT")
+PASSWORD = env_vars.get("PASSWORD")
+ROLE = env_vars.get("ROLE")
+WAREHOUSE = env_vars.get("WAREHOUSE")
+
+ANALYST_ENDPOINT = env_vars.get("ANALYST_ENDPOINT")
+RSA_PRIVATE_KEY_PATH = env_vars.get("RSA_PRIVATE_KEY_PATH")
+
+SUPPORT_TICKETS_SEMANTIC_MODEL = env_vars.get("SUPPORT_TICKETS_SEMANTIC_MODEL")
+SUPPLY_CHAIN_SEMANTIC_MODEL = env_vars.get("SUPPLY_CHAIN_SEMANTIC_MODEL")
+
+SLACK_APP_TOKEN = env_vars.get("SLACK_APP_TOKEN")
+SLACK_BOT_TOKEN = env_vars.get("SLACK_BOT_TOKEN")
+
+ENABLE_CHARTS = True
+DEBUG = True
+DASHES = '-'*50
 
 # Initialize Slack App
 app = App(token=SLACK_BOT_TOKEN)
+print(app)
 
 # Initialize Snowflake and CortexChat
 conn = snowflake.connector.connect(
     user=USER,
+    role=ROLE,
+    warehouse=WAREHOUSE,
     authenticator="SNOWFLAKE_JWT",
     private_key_file=RSA_PRIVATE_KEY_PATH,
     account=ACCOUNT

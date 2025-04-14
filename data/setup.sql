@@ -1,7 +1,7 @@
-create database DASH_DB;
-create schema DASH_SCHEMA;
+create database if not exists CORTEX_ANALYST_DEMO;
+create schema if not exists SLACK_DEMO;
 
-use DASH_DB.DASH_SCHEMA;
+use CORTEX_ANALYST_DEMO.SLACK_DEMO;
 
 create or replace warehouse DASH_S WAREHOUSE_SIZE = SMALL;
 use warehouse DASH_S;

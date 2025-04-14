@@ -5,8 +5,8 @@ tables:
     description: Average shipping time in days of tire orders for each vendor.
 
     base_table:
-      database: dash_db
-      schema: dash_schema
+      database: cortex_analyst_demo
+      schema: slack_demo
       table: supply_chain
 
     dimensions:
