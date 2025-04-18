@@ -3,13 +3,12 @@ import generate_jwt
 from generate_jwt import JWTGenerator
 
 class CortexChat:
-    def __init__(self, account, user, rsa_private_key_path, endpoint, support_tickets_model, supply_chain_model):
+    def __init__(self, account, user, rsa_private_key_path, endpoint, semantic_models):
         self.account = account
         self.user = user
         self.rsa_private_key_path = rsa_private_key_path
         self.endpoint = endpoint
-        self.support_tickets_model = support_tickets_model
-        self.supply_chain_model = supply_chain_model
+        self.semantic_models = semantic_models
         self.jwt = self.generate_jwt()  # Generate the initial JWT
 
     def generate_jwt(self):
@@ -27,8 +26,7 @@ class CortexChat:
         request_body = {
             "messages": [{"role": "user", "content": [{"type": "text", "text": prompt}]}],
             "semantic_models": [
-                {"semantic_model_file": f"{self.support_tickets_model}"},
-                {"semantic_model_file": f"{self.supply_chain_model}"}
+                {"semantic_model_file": f"{self.semantic_models}"},
             ]
         }
 

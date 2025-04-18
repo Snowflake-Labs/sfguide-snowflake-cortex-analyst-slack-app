@@ -12,6 +12,8 @@ import matplotlib
 import time
 import matplotlib.pyplot as plt 
 from cortex_chat import CortexChat
+from slack_sdk import WebClient  # Voeg deze import toe
+
 
 matplotlib.use('Agg')
 env_vars = dotenv_values(".env")
@@ -26,15 +28,16 @@ WAREHOUSE = env_vars.get("WAREHOUSE")
 ANALYST_ENDPOINT = env_vars.get("ANALYST_ENDPOINT")
 RSA_PRIVATE_KEY_PATH = env_vars.get("RSA_PRIVATE_KEY_PATH")
 
-SUPPORT_TICKETS_SEMANTIC_MODEL = env_vars.get("SUPPORT_TICKETS_SEMANTIC_MODEL")
-SUPPLY_CHAIN_SEMANTIC_MODEL = env_vars.get("SUPPLY_CHAIN_SEMANTIC_MODEL")
+SEMANTIC_MODELS = env_vars.get("SEMANTIC_MODELS")
 
 SLACK_APP_TOKEN = env_vars.get("SLACK_APP_TOKEN")
 SLACK_BOT_TOKEN = env_vars.get("SLACK_BOT_TOKEN")
 
-ENABLE_CHARTS = True
+ENABLE_CHARTS = False
 DEBUG = True
 DASHES = '-'*50
+MAX_HISTORY_MESSAGES = 10  # Pas dit aan naar behoefte
+
 
 # Initialize Slack App
 app = App(token=SLACK_BOT_TOKEN)
@@ -49,13 +52,14 @@ conn = snowflake.connector.connect(
     private_key_file=RSA_PRIVATE_KEY_PATH,
     account=ACCOUNT
 )
-cortex_chat = CortexChat(ACCOUNT, USER, RSA_PRIVATE_KEY_PATH, ANALYST_ENDPOINT, SUPPORT_TICKETS_SEMANTIC_MODEL, SUPPLY_CHAIN_SEMANTIC_MODEL)
+cortex_chat = CortexChat(ACCOUNT, USER, RSA_PRIVATE_KEY_PATH, ANALYST_ENDPOINT, SEMANTIC_MODELS)
 
 Root = Root(conn)
 
 @app.message("hello")
 def message_hello(message, say):
     say(f"Hey there <@{message['user']}>!")
+    print(f"Hey there <@{message['user']}>!")
     say(text="Let's BUILD", blocks=[
         {"type": "header", "text": {"type": "plain_text", "text": ":snowflake: Let's BUILD!"}}
     ])
@@ -63,34 +67,64 @@ def message_hello(message, say):
 @app.event("message")
 def handle_message_events(ack, body, say):
     ack()
-    process_analyst_message(body['event']['text'], say)
+    process_analyst_message(body['event']['text'], say, body)
 
 @app.command("/asksnowflake")
 def ask_cortex(ack, body, say):
     ack()
-    process_analyst_message(body['text'], say)
+    process_analyst_message(body['text'], say, body)
+def get_slack_history(channel_id):
+    """Haalt de recente berichten uit een Slack-kanaal op."""
+    slack_token = SLACK_BOT_TOKEN  # Gebruik de token van je app
+    client = WebClient(token=slack_token)
+    try:
+        result = client.conversations_history(channel=channel_id, limit=MAX_HISTORY_MESSAGES)
+        messages = []
+        for message in result["messages"]:
+            if "text" in message:  # Zorg ervoor dat het bericht tekst bevat
+                messages.append(message["text"])
+        return "\n".join(messages)  # Combineer berichten in één string
+    except Exception as e:
+        print(f"Fout bij het ophalen van channel history: {e}")
+        return ""
 
-def process_analyst_message(prompt, say) -> Any:
-    say_question(prompt, say)
-    response = cortex_chat.query_cortex_analyst(prompt)
+
+def process_analyst_message(prompt, say, message):
+    channel_id = message['event']['channel']
+    print('channel_id:', channel_id)
+    slack_history = get_slack_history(channel_id)
+    print('slack_history:', slack_history)    
+    combined_prompt = f"Gebruik de volgende Slack history als context om de vraag te beantwoorden:\n{slack_history}\n\nVraag: {prompt}"
+    prompts = {"original_prompt": prompt, "combined_prompt": combined_prompt}
+    print('combine_prompt:', combined_prompt)
+    say_question(prompts, say, message)
+    response = cortex_chat.query_cortex_analyst(combined_prompt)
+    print('response:', response)
     display_analyst_content(response["message"]["content"], say)
 
-def say_question(prompt, say):
-    say(text=f"Question: {prompt}", blocks=[
-        {"type": "header", "text": {"type": "plain_text", "text": f"Question: {prompt}"}},
+    
+def say_question(prompts, say, body):
+    original_prompt = prompts["original_prompt"]
+    combined_prompt = prompts["combined_prompt"] # Voeg dit toe
+    say(text=f"Question: {original_prompt}", blocks=[
+        {"type": "section", "text": {"type": "plain_text", "text": f":question: Question: {original_prompt}"}},
         {"type": "divider"},
-        {"type": "section", "text": {"type": "plain_text", "text": "Snowflake Cortex Analyst is generating a response. Please wait..."}},
+        {"type": "section", "text": {"type": "mrkdwn", "text":f"<@{body['event']['user']}> :robot_face: is doing science. Please wait..."}},
         {"type": "divider"}
     ])
 
 def display_analyst_content(content: List[Dict[str, str]], say):
     for item in content:
-        if item["type"] == "sql":
+        if item["type"] == "text":
+             say(item['text'])
+        elif item["type"] == "sql":
             say(text="Generated SQL", blocks=[
+                {"type": "header", "text": {"type": "plain_text", "text": ":magic_wand: The Query:"}},
                 {"type": "rich_text", "elements": [{"type": "rich_text_preformatted", "elements": [{"type": "text", "text": item['statement']}]}]}
             ])
             df = pd.read_sql(item["statement"], conn)
             say(text="Answer:", blocks=[
+                {"type": "header", "text": {"type": "plain_text", "text": ":shocked_face_with_exploding_head: The Answer:"}},
                 {"type": "rich_text", "elements": [{"type": "rich_text_preformatted", "elements": [{"type": "text", "text": df.to_string()}]}]}
             ])
             if ENABLE_CHARTS and len(df.columns) > 1:
